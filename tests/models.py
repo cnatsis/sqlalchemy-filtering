@@ -1,6 +1,6 @@
-from sqlalchemy import Column, Integer, String, DateTime, Float
+from sqlalchemy import Column, Integer, String, DateTime, Float, JSON
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.declarative import declarative_base
+from sqlalchemy.orm import declarative_base
 from sqlalchemy.sql import functions
 
 Base = declarative_base()
@@ -36,3 +36,11 @@ class Ratings(Base):
     creation_date = Column(DateTime, nullable=False, server_default=functions.now())
     movie_name = Column(String)
     rating = Column(Float)
+
+
+class Event(Base):
+    """Uses the portable JSON type, so it compiles on PostgreSQL, MySQL and SQLite."""
+    __tablename__ = "events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    data = Column(JSON)

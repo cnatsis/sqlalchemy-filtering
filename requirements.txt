@@ -1,5 +1,6 @@
-sqlalchemy==1.4.0
-psycopg2==2.8.6
-pysqlite3==0.4.6
-mysqlclient==2.1.0
-pymysql
+sqlalchemy==2.1.9
+psycopg2==2.9.13
+pysqlite3==0.6.2
+mysqlclient==2.3.2
+pymysql==1.2.4
+pytest==9.2.0

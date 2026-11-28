@@ -15,8 +15,9 @@ class ComparisonOperator:
         '!=': lambda left, right: left != right,
         'ne': lambda left, right: left != right,
 
-        'is_null': lambda left: left.is_(None),
-        'is_not_null': lambda left: left.isnot(None),
+        # Null checks ignore the filter's value.
+        'is_null': lambda left, right=None: left.is_(None),
+        'is_not_null': lambda left, right=None: left.isnot(None),
 
         '>': lambda left, right: left > right,
         'gt': lambda left, right: left > right,
