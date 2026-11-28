@@ -4,7 +4,8 @@ from sqlalchemy import Numeric, and_
 from sqlalchemy.sql.elements import BinaryExpression
 
 from sqlalchemy_filtering.operators import SQLDialect
-from sqlalchemy_filtering.validators import FilterRequest, Filter, Group, _get_numeric_types, SQLAlchemyField
+from sqlalchemy_filtering.fields import resolve_field
+from sqlalchemy_filtering.validators import FilterRequest, Filter, Group, _get_numeric_types
 
 
 def filter_apply(query, entity, obj=None, dialect: SQLDialect = None):
@@ -111,31 +112,17 @@ def _compile_group(entity, group: Group, dialect):
     return group.operator.execute(*[_compile_node(entity, child, dialect) for child in group.children])
 
 
-def _split_node(node):
-    return node.split('.') if node else []
-
-
 def _compile_filter(entity, f: Filter, dialect):
-    path = _split_node(f.node)
+    nodes = [f.node]
     leaf = f
-    # A Filter used as a value extends the JSON path of its parent.
+    # A Nested Filter (a Filter used as a value) extends the Node of its parent.
     while isinstance(leaf.value, Filter):
         leaf = leaf.value
-        if leaf.field:
-            path.append(leaf.field)
-        path.extend(_split_node(leaf.node))
+        nodes += [leaf.field, leaf.node]
 
-    statement = _resolve_path(entity, f.field, path)
+    statement = resolve_field(entity, f.field, '.'.join(n for n in nodes if n))
     statement = _cast_statement(statement, leaf.value, dialect)
     return leaf.operator.execute(left=statement, right=leaf.value)
-
-
-def _resolve_path(entity, field, path):
-    """Resolve a model field plus an optional JSON path (list of keys) into a column expression."""
-    statement = SQLAlchemyField(entity, field).get_field()
-    for key in path:
-        statement = statement[key]
-    return statement
 
 
 def _cast_statement(statement, values, dialect: SQLDialect = None):

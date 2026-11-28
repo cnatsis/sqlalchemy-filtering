@@ -1,14 +1,15 @@
 from sqlalchemy import nullslast
 
-from sqlalchemy_filtering.validators import SortRequest, SortDirection, SQLAlchemyField
+from sqlalchemy_filtering.fields import resolve_field
+from sqlalchemy_filtering.validators import SortRequest, SortDirection, Sort
 
 
-def sort_apply(query, entity, obj: SortRequest = None):
+def sort_apply(query, entity, obj=None):
     """
     Construct sorting statements on SQLAlchemy query
     :param query: Query object of type :class:`sqlalchemy.orm.Query`.
     :param entity: SQLAlchemy model class.
-    :param obj: :class:`SortRequest` object.
+    :param obj: :class:`SortRequest` object or the raw request dict.
 
         Example object
 
@@ -40,31 +41,26 @@ def sort_apply(query, entity, obj: SortRequest = None):
 
     :return: Query object of type :class:`sqlalchemy.orm.Query` with applied sorting statements.
     """
-    if obj.sort is None:
-        return query
+    clauses = build_sort(entity, obj)
+    return query.order_by(*clauses) if clauses else query
 
-    sort_obj = obj.sort
-    if len(sort_obj) != 0:
-        for sort_request in sort_obj:
-            node_sort = sort_request.field if sort_request.node is None else sort_request.node
 
-            sort_split = node_sort.split('.')
-            if len(sort_split) == 0:
-                sort_stmt = SQLAlchemyField(entity, sort_request.field).get_field()[sort_request.node]
-            else:
-                sort_stmt = SQLAlchemyField(entity, sort_request.field).get_field()
-                for s in sort_split:
-                    if s is not node_sort:
-                        sort_stmt = sort_stmt[s]
+def build_sort(entity, request=None):
+    """
+    Compile a sort request into a list of SQLAlchemy ordering clauses.
 
-            direction = sort_request.direction
-            nulls_last = sort_request.nullsLast
+    ``direction`` defaults to ``asc``; ``nullsLast`` defaults to ``False``.
 
-            sort_stmt = sort_stmt.asc() if (direction is None or direction == SortDirection.ASC) else sort_stmt.desc()
+    :param entity: SQLAlchemy model class.
+    :param request: :class:`SortRequest` object or the raw request dict (it is not modified).
+    :returns: A list of ordering clauses, empty when the request contains no sorts.
+    """
+    if not isinstance(request, SortRequest):
+        request = SortRequest(request)
+    return [_compile_sort(entity, sort) for sort in request.sort]
 
-            if nulls_last is not None and nulls_last:
-                sort_stmt = nullslast(sort_stmt)
 
-            # Apply order by clause to query
-            query = query.order_by(sort_stmt)
-        return query
+def _compile_sort(entity, sort: Sort):
+    expression = resolve_field(entity, sort.field, sort.node)
+    expression = expression.desc() if sort.direction == SortDirection.DESC else expression.asc()
+    return nullslast(expression) if sort.nullsLast else expression

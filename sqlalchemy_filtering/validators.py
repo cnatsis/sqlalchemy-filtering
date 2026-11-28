@@ -1,8 +1,5 @@
 import enum
 
-from sqlalchemy import inspect
-
-from sqlalchemy_filtering.exceptions import FieldNotFoundException
 from sqlalchemy_filtering.operators import ComparisonOperator, FilterOperator
 
 
@@ -122,7 +119,10 @@ class Filter(object):
 class SortRequest(object):
     def __init__(self, request) -> None:
         super().__init__()
-        self.sort: [Sort] = _construct_value_field(request, 'sort', Sort)
+        sort = request.get('sort') if request else None
+        if isinstance(sort, dict):
+            sort = [sort]
+        self.sort: list = [s if isinstance(s, Sort) else Sort(s) for s in sort or []]
 
 
 class Sort(object):
@@ -131,41 +131,10 @@ class Sort(object):
         super().__init__()
         self.field: str = _construct_field(obj, 'field')
         self.node: str = _construct_field(obj, 'node')
-        self.direction: SortDirection = SortDirection(obj['direction'].upper())
-        if 'nullLast' in obj:
-            self.nullsLast: bool = bool(_construct_field(obj, 'nullsLast'))
-        else:
-            self.nullsLast: bool = False
+        self.direction: SortDirection = SortDirection(str(obj.get('direction') or 'asc').upper())
+        self.nullsLast: bool = bool(obj.get('nullsLast', False))
 
 
 class SortDirection(enum.Enum):
     ASC = 'ASC'
     DESC = 'DESC'
-
-
-class SQLAlchemyField(object):
-
-    def __init__(self, model, field) -> None:
-        super().__init__()
-        self.model = model
-        self.field = field
-
-    def get_field(self):
-        if self.field not in self.get_model_field_names():
-            raise FieldNotFoundException('Field `{}` not found in model `{}`.'.format(self.field, self.model))
-        return getattr(self.model, self.field)
-
-    def get_model_field_info(self):
-        inspect_mapper = inspect(self.model)
-        columns = inspect_mapper.columns
-        details = [
-            {
-                "name": c.key,
-                "type": c.type.python_type
-            }
-            for c in columns._all_columns
-        ]
-        return details
-
-    def get_model_field_names(self):
-        return inspect(self.model).columns.keys()
