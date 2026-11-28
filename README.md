@@ -149,13 +149,16 @@ obj = {
 
 ```python
 from sqlalchemy_filtering.filter_util import filter_apply
-from sqlalchemy_filtering.operators import SQLDialect
 from sqlalchemy_filtering.validators import FilterRequest
 
 from tests import models
 
-query = filter_apply(query=query, entity=models.UserInfo, obj=FilterRequest(obj), dialect=SQLDialect.POSTGRESQL)
+query = filter_apply(query=query, entity=models.UserInfo, obj=FilterRequest(obj))
 ```
+
+Values inside JSON columns are cast to match the filter value's type (text, number or boolean) using SQLAlchemy's
+portable JSON casts, so the same request works on PostgreSQL, MySQL and SQLite. The former `dialect` argument is
+deprecated and ignored.
 
 #### Filtering operators
 
@@ -256,6 +259,8 @@ The list of the available comparison operators can be found below:
 - `starts_with`
 
 #### PostgreSQL specific JSON operators
+
+These operators are only valid on PostgreSQL; other databases reject them.
 
 - `@>`
 - `<@`

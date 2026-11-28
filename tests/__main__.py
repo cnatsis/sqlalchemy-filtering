@@ -2,7 +2,6 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from sqlalchemy_filtering.filter_util import filter_apply
-from sqlalchemy_filtering.operators import SQLDialect
 from sqlalchemy_filtering.sort_util import sort_apply
 from sqlalchemy_filtering.validators import FilterRequest, SortRequest
 from tests import models
@@ -168,7 +167,7 @@ if __name__ == '__main__':
     db = SessionLocal()
 
     query = db.query(models.UserInfo)
-    query = filter_apply(query=query, entity=models.UserInfo, obj=FilterRequest(obj), dialect=SQLDialect.POSTGRESQL)
+    query = filter_apply(query=query, entity=models.UserInfo, obj=FilterRequest(obj))
     query = sort_apply(query=query, entity=models.UserInfo, obj=SortRequest(obj))
 
     # query = db.query(models.Ratings)
