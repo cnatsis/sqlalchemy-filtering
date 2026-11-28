@@ -1,18 +1,19 @@
 import json
-from sqlalchemy import Numeric
+
+from sqlalchemy import Numeric, and_
 from sqlalchemy.sql.elements import BinaryExpression
 
-from sqlalchemy_filtering.operators import FilterOperator, SQLDialect
-from sqlalchemy_filtering.validators import FilterRequest, Filter, _get_numeric_types, SQLAlchemyField
+from sqlalchemy_filtering.operators import SQLDialect
+from sqlalchemy_filtering.validators import FilterRequest, Filter, Group, _get_numeric_types, SQLAlchemyField
 
 
-def filter_apply(query, entity, obj: FilterRequest = None, dialect: SQLDialect = None):
+def filter_apply(query, entity, obj=None, dialect: SQLDialect = None):
     """
     Construct filters on SQLAlchemy query
 
     :param query: Query object of type :class:`sqlalchemy.orm.Query`.
     :param entity: SQLAlchemy model class.
-    :param obj: :class:`FilterRequest` object.
+    :param obj: :class:`FilterRequest` object or the raw request dict.
     :param dialect: :class:`SQLDialect` enum object
 
         Example object
@@ -73,69 +74,82 @@ def filter_apply(query, entity, obj: FilterRequest = None, dialect: SQLDialect =
 
     :returns: Query object of type :class:`sqlalchemy.orm.Query` with applied filters.
     """
-    exps = []
-    if obj.filter is None:
-        return query
-
-    for key_operator in obj.filter.keys():
-        for f_obj in obj.filter[key_operator]:
-            node = f_obj.node
-            root_node = f_obj.field
-
-            field = f_obj.field
-            field_node = f_obj.field if node is None else node
-            values = f_obj.value
-
-            if type(values) is Filter:
-                new_values: Filter = values
-                tmp_new_node = new_values.node
-                new_values.node = node + '.' + new_values.field
-                if tmp_new_node is not None:
-                    new_values.node = new_values.node + '.' + tmp_new_node
-                new_values.field = root_node
-                new_values.operator = new_values.operator.operator
-                query_obj = {"filter": [new_values.__dict__]}
-                query = filter_apply(query, entity, FilterRequest(query_obj), dialect=dialect)
-                continue
-
-            # Get model field
-            node_split = field_node.split('.')
-            if len(node_split) == 1 and type(values) is not dict:
-                if field == field_node:
-                    stmt = SQLAlchemyField(entity, field).get_field()
-                else:
-                    stmt = SQLAlchemyField(entity, field).get_field()[field_node]
-            else:
-                stmt = SQLAlchemyField(entity, field).get_field()
-                for n in field_node.split('.'):
-                    stmt = stmt[n]
-
-            # Cast fields
-            stmt = _cast_statement(stmt, f_obj, dialect)
-
-            # Apply comparison operator
-            stmt = f_obj.operator.execute(left=stmt, right=values)
-            exps.append(stmt)
-
-        # Add filter to query object
-        query = query.filter(FilterOperator(key_operator).execute(*exps))
-    return query
+    clause = build_filter(entity, obj, dialect=dialect)
+    return query if clause is None else query.filter(clause)
 
 
-def _cast_statement(statement, obj: Filter = None, dialect: SQLDialect = None):
+def build_filter(entity, request=None, dialect: SQLDialect = None):
+    """
+    Compile a filter request into a single SQLAlchemy clause.
+
+    Top-level groups are combined with AND. Groups (``{"and" | "or" | "not": [...]}``) may be nested at any depth.
+    A Filter whose ``value`` is another Filter extends the JSON path:
+    ``{"field": "details", "node": "a", "value": {"field": "b", "operator": "==", "value": 1}}``
+    compares ``details -> a -> b`` with ``1``.
+
+    :param entity: SQLAlchemy model class.
+    :param request: :class:`FilterRequest` object or the raw request dict (it is not modified).
+    :param dialect: :class:`SQLDialect` enum object, used to cast JSON values.
+    :returns: A SQLAlchemy clause, or ``None`` when the request contains no filters.
+    """
+    if not isinstance(request, FilterRequest):
+        request = FilterRequest(request)
+    if not request.filter:
+        return None
+
+    clauses = [_compile_group(entity, Group(key, children), dialect) for key, children in request.filter.items()]
+    return clauses[0] if len(clauses) == 1 else and_(*clauses)
+
+
+def _compile_node(entity, node, dialect):
+    if isinstance(node, Group):
+        return _compile_group(entity, node, dialect)
+    return _compile_filter(entity, node, dialect)
+
+
+def _compile_group(entity, group: Group, dialect):
+    return group.operator.execute(*[_compile_node(entity, child, dialect) for child in group.children])
+
+
+def _split_node(node):
+    return node.split('.') if node else []
+
+
+def _compile_filter(entity, f: Filter, dialect):
+    path = _split_node(f.node)
+    leaf = f
+    # A Filter used as a value extends the JSON path of its parent.
+    while isinstance(leaf.value, Filter):
+        leaf = leaf.value
+        if leaf.field:
+            path.append(leaf.field)
+        path.extend(_split_node(leaf.node))
+
+    statement = _resolve_path(entity, f.field, path)
+    statement = _cast_statement(statement, leaf.value, dialect)
+    return leaf.operator.execute(left=statement, right=leaf.value)
+
+
+def _resolve_path(entity, field, path):
+    """Resolve a model field plus an optional JSON path (list of keys) into a column expression."""
+    statement = SQLAlchemyField(entity, field).get_field()
+    for key in path:
+        statement = statement[key]
+    return statement
+
+
+def _cast_statement(statement, values, dialect: SQLDialect = None):
     """
     Cast statements to match database field types.
 
     :param statement:
         SQLAlchemy expression of types
-        `sqlalchemy.sql.elements.BinaryExpression` (used on simple queries)
-        or `sqlalchemy.orm.attributes.InstrumentedAttribute` (used on advanced JSON queries).
-    :param obj: :class:`Filter` object.
+        `sqlalchemy.sql.elements.BinaryExpression` (JSON path expressions)
+        or `sqlalchemy.orm.attributes.InstrumentedAttribute` (plain columns, never cast).
+    :param values: The filter's comparison value.
     :param dialect: :class:`SQLDialect` enum object
     :return: :class:`sqlalchemy.sql.elements.BinaryExpression` or `sqlalchemy.orm.attributes.InstrumentedAttribute`.
     """
-    values = obj.value
-
     if isinstance(statement, BinaryExpression) and dialect == SQLDialect.POSTGRESQL:
         value_type = type(values)
         if value_type is list:

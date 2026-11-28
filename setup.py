@@ -18,6 +18,7 @@ setuptools.setup(
     extras_require={
         'postgresql': ['psycopg2==2.8.4'],
         'mysql': ['mysqlclient==2.1.0'],
+        'test': ['pytest'],
     },
     zip_safe=True,
     classifiers=[
