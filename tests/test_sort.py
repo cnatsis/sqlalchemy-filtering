@@ -7,12 +7,12 @@ from sqlalchemy.orm import Query
 from sqlalchemy_filtering.exceptions import FieldNotFoundException
 from sqlalchemy_filtering.sort_util import build_sort, sort_apply
 from sqlalchemy_filtering.validators import SortRequest
+from tests.dialects import compile_sql, make_dialect
 from tests.models import Ratings, UserInfo
 
 
 def sql(clauses):
-    return ", ".join(str(c.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
-                     for c in clauses)
+    return ", ".join(compile_sql(c, postgresql) for c in clauses)
 
 
 def sort(entity, *sorts):
@@ -58,7 +58,7 @@ def test_no_sorts_returns_empty_list_and_leaves_query_untouched(request_):
 
 def test_sort_apply_applies_the_clauses():
     query = sort_apply(Query(Ratings), Ratings, {"sort": [{"field": "rating", "direction": "desc"}]})
-    assert str(query.statement.compile(dialect=postgresql.dialect())).endswith("ORDER BY ratings.rating DESC")
+    assert str(query.statement.compile(dialect=make_dialect(postgresql))).endswith("ORDER BY ratings.rating DESC")
 
 
 def test_accepts_a_parsed_sort_request():

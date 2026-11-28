@@ -10,6 +10,7 @@ from sqlalchemy_filtering.exceptions import FieldNotFoundException, OperatorNotF
 from sqlalchemy_filtering.filter_util import build_filter, filter_apply
 from sqlalchemy_filtering.operators import SQLDialect
 from sqlalchemy_filtering.validators import FilterRequest
+from tests.dialects import compile_sql
 from tests.models import Base, Event, Ratings, UserInfo
 
 RATING_GT_1 = {"field": "rating", "operator": ">", "value": 1}
@@ -18,7 +19,7 @@ NAME_LIKE_Y = {"field": "movie_name", "operator": "like", "value": "%y%"}
 
 
 def sql(clause, dialect=sqlite):
-    return str(clause.compile(dialect=dialect.dialect(), compile_kwargs={"literal_binds": True}))
+    return compile_sql(clause, dialect)
 
 
 def pg(entity, filters):
