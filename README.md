@@ -274,7 +274,8 @@ These operators are only valid on PostgreSQL; other databases reject them.
 | PostgreSQL | 9.2, 12.7      |
 | MySQL      | 8.0.20, 8.0.27 |
 | SQLite     | 3.37           |
-| SQLAlchemy | >= 1.4.0       |
+| SQLAlchemy | 1.4, 2.0, 2.1  |
+| Python     | 3.10 – 3.15    |
 
 ## Install
 
