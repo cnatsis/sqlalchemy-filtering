@@ -132,3 +132,18 @@ def test_unknown_comparison_operator_raises():
 def test_unknown_group_operator_raises():
     with pytest.raises(OperatorNotFoundException):
         build_filter(Ratings, {"filter": {"xor": [RATING_GT_1]}})
+
+
+# --- Unary operators --------------------------------------------------------
+
+@pytest.mark.parametrize("operator, expected", [
+    ("is_null", "ratings.rating IS NULL"),
+    ("is_not_null", "ratings.rating IS NOT NULL"),
+])
+def test_null_checks_need_no_value(operator, expected):
+    assert sql(build_filter(Ratings, {"filter": [{"field": "rating", "operator": operator}]})) == expected
+
+
+def test_null_check_on_a_json_node():
+    assert pg(UserInfo, [{"field": "details", "node": "height", "operator": "is_null"}]) == \
+        "(user_info.details -> 'height') IS NULL"
